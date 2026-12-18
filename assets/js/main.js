@@ -43,6 +43,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = form.querySelector('button[type="submit"]');
     const libelle = button.textContent;
 
+    /* ---------- Piege temporel ----------
+       L'heure a laquelle le formulaire s'est affiche. Un robot remplit et
+       envoie en moins d'une seconde ; un vrai visiteur met au minimum
+       plusieurs secondes rien qu'a lire les libelles. En dessous du seuil on
+       affiche le succes habituel et on n'envoie RIEN : le robot ne sait pas
+       qu'il a ete vu, donc il ne reessaie pas autrement.
+       3000 ms est volontairement bas : les cinq champs de ce formulaire ne
+       se remplissent pas plus vite, meme avec la saisie automatique du
+       navigateur. */
+    const SEUIL_MS = 3000;
+    const affiche = Date.now();
+
 
     /* ---------- Jeton anti-robot Turnstile ----------
        Demande au moment de l'envoi, et pas avant. Un jeton ne vaut que 300
@@ -81,9 +93,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (form.querySelector('.hp-field input')?.value) return; // piège anti-spam
+
+      /* Les deux pieges, traites exactement pareil : on affiche le succes
+         habituel et on n'envoie rien. Avant le 18/12/2026 le champ piege
+         faisait un simple « return » : la page restait muette, bouton actif,
+         ce qui apprend au robot que son envoi a ete repere. */
+      const piegeRempli = !!form.querySelector('.hp-field input')?.value;
+      const tropRapide = (Date.now() - affiche) < SEUIL_MS;
+      if (piegeRempli || tropRapide) { onSucces(form, status, button); return; }
 
       const payload = Object.fromEntries(new FormData(form).entries());
+      /* Le champ piege ne part pas : vide, il n'apprend rien a n8n, et le
+         pilote 21 le lit justement pour reperer les envois qui NE viennent
+         PAS de cette page. */
+      delete payload.site_web;
+      /* Combien de temps le formulaire est reste ouvert, pour que n8n puisse
+         recaler aussi les envois trop rapides qui ne passent pas par ici. */
+      payload.delai_ms = Date.now() - affiche;
 
       button.disabled = true;
       status.className = 'form-status loading';
